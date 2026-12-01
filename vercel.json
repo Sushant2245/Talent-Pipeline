@@ -5,7 +5,7 @@
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "https://talentpipeline-backend.onrender.com/$1"
+      "destination": "https://talent-pipeline-3tgl.onrender.com/$1"
     }
   ]
 }
