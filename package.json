@@ -32,5 +32,8 @@
     "nodemailer": "^7.0.12",
     "nodemon": "^3.1.10",
     "pdf-parse": "^2.2.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }

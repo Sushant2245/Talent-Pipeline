@@ -41,7 +41,7 @@ const upload = multer({
     }
     cb(null, true);
   },
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 4 * 1024 * 1024 },
 });
 
 // jwt verify karne wala middleware
@@ -238,6 +238,56 @@ router.get('/student/resume', requireRole('candidate'), async (req, res) => {
   }
 });
 
+
+// local keyword matching se ats score nikal rahe hain (no API needed)
+function getLocalAtsScore(resumeText, jobText) {
+  const normalize = (text) =>
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s\+\#\.]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 2);
+
+  const jobWords = new Set(normalize(jobText));
+
+  const stopWords = new Set([
+    'the','and','for','are','with','this','that','have','from','they',
+    'will','your','all','been','has','its','our','you','but','not',
+    'can','was','were','their','more','also','than','into','when',
+    'any','use','who','how','what','which','each','then','there',
+    'through','about','would','these','over','other','such','some',
+    'after','before','where','those','should','could','being','between',
+    'both','during','including','per','via','while'
+  ]);
+
+  const keywords = [...jobWords].filter((w) => !stopWords.has(w) && w.length >= 3);
+
+  if (keywords.length === 0) {
+    return { score: 0, explanation: 'Job description too short to analyze.', missingKeywords: [] };
+  }
+
+  const resumeWords = new Set(normalize(resumeText));
+  const matched = keywords.filter((kw) => resumeWords.has(kw));
+  const missing  = keywords.filter((kw) => !resumeWords.has(kw));
+
+  const rawScore = Math.round((matched.length / keywords.length) * 100);
+  const score = Math.min(98, Math.max(5, rawScore));
+
+  const topMissing = missing
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 8);
+
+  let explanation = '';
+  if (score >= 75) {
+    explanation = `Strong match! Your resume covers ${matched.length} of ${keywords.length} key terms from the job description. You look well-aligned for this role.`;
+  } else if (score >= 50) {
+    explanation = `Moderate match. Your resume hits ${matched.length} of ${keywords.length} keywords. Adding the missing terms could significantly improve your chances.`;
+  } else {
+    explanation = `Weak match — only ${matched.length} of ${keywords.length} job keywords found in your resume. Tailor your resume to better match the job description.`;
+  }
+
+  return { score, explanation, missingKeywords: topMissing };
+}
 // groq api se ats score nikal rahe hain
 async function getGroqAtsScore(resumeText, jobText) {
   if (!GROQ_API_KEY) return null;
@@ -318,15 +368,11 @@ router.post('/student/resume', requireRole('candidate'), async (req, res) => {
         const jobText = `${company.role} ${company.description} ${company.eligibilityCriteria}`;
 
         // groq api call kar rahe hain
-        const atsResult = await getGroqAtsScore(resumeText, jobText);
+        const atsResult = await getGroqAtsScore(resumeText, jobText) || getLocalAtsScore(resumeText, jobText);
         if (atsResult && atsResult.score != null) {
           atsScore = atsResult.score;
           atsMissingKeywords = atsResult.missingKeywords || [];
           atsExplanation = atsResult.explanation || '';
-        } else {
-          atsScore = 0;
-          atsMissingKeywords = ['Analyze nahi ho paya'];
-          atsExplanation = 'ATS analysis fail ho gaya.';
         }
       }
     }
@@ -389,15 +435,11 @@ router.post('/student/resume/upload', requireRole('candidate'), upload.single('r
         const resumeText = extractedText || '';
         const jobText = `${company.role} ${company.description} ${company.eligibilityCriteria}`;
 
-        const atsResult = await getGroqAtsScore(resumeText, jobText);
+        const atsResult = await getGroqAtsScore(resumeText, jobText) || getLocalAtsScore(resumeText, jobText);
         if (atsResult && atsResult.score != null) {
           atsScore = atsResult.score;
           atsMissingKeywords = atsResult.missingKeywords || [];
           atsExplanation = atsResult.explanation || '';
-        } else {
-          atsScore = 0;
-          atsMissingKeywords = ['Analyze nahi ho paya'];
-          atsExplanation = 'ATS analysis fail ho gaya.';
         }
       }
     }
@@ -657,7 +699,7 @@ router.post('/admin/applications/:id/status', requireRole('recruiter'), async (r
                                 <p style="margin: 5px 0 0 0;">${message}</p>
                             </div>
                             <p>Log in to the portal to view full details.</p>
-                            <a href="http://localhost:3000/login" style="display: inline-block; background: #4f46e5; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Go to Portal</a>
+                            <a href="${process.env.APP_URL || 'http://localhost:3000'}/login" style="display: inline-block; background: #4f46e5; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;">Go to Portal</a>
                         </div>
                         `
               });

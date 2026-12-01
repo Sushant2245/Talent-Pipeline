@@ -26,10 +26,12 @@ if (geminiArg) {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/gg';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'dev_secret_change_me';
 const PORT = process.env.PORT || 3000;
+const INSHORTS_API_BASE_URL = process.env.INSHORTS_API_BASE_URL || 'https://inshortsapi.vercel.app';
 
 // mongo db se connect kar rahe hain
 mongoose
@@ -102,7 +104,12 @@ app.use(
     secret: SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
-    cookie: { maxAge: 1000 * 60 * 60 * 24 * 7 },
+    cookie: {
+      maxAge: 1000 * 60 * 60 * 24 * 7,
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: 'auto',
+    },
     store: MongoStore.create({ mongoUrl: MONGODB_URI })
   })
 );
@@ -153,8 +160,16 @@ app.get('/api/news', async (req, res) => {
   }
 });
 
+// health check endpoint
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    dbConnected: mongoose.connection.readyState === 1,
+  });
+});
+
 // server start kar rahe hain
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server start ho gaya: http://localhost:${PORT}`);
   console.log(`Browser mein yeh URL open karein!`);
 });
